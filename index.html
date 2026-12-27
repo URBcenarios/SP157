@@ -191,7 +191,7 @@
     .steer-pad {
       pointer-events: auto; width: 146px; height: 74px; border-radius: 20px;
       background: rgba(20, 23, 28, 0.45); border: 1px solid rgba(255, 255, 255, 0.22);
-      display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; touch-action: none;
+      display: none; grid-template-columns: 1fr 1fr; overflow: hidden; touch-action: none;
     }
     .steer-half { display: flex; align-items: center; justify-content: center; font-size: 24px; color: rgba(255, 255, 255, 0.9); }
     .steer-half:first-child { border-right: 1px solid rgba(255, 255, 255, 0.14); }
@@ -200,7 +200,7 @@
     #joyBase {
       pointer-events: auto; width: 112px; height: 112px; border-radius: 50%;
       background: rgba(20, 23, 28, 0.45); border: 2px solid rgba(255, 255, 255, 0.24);
-      position: relative; display: none; touch-action: none;
+      position: relative; display: block; touch-action: none;
     }
     #joyKnob {
       width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 207, 72, 0.8);
@@ -2113,6 +2113,20 @@
             if (drift) fwd *= Math.pow(0.45, dt);
             fwd *= Math.pow(0.56, dt);
             fwd = Math.max(-12, Math.min(v.maxSpd, fwd));
+
+            // Direção pelo teclado (PC) ou Joystick Direcional (Celular)
+            let targetSteer = right - left;
+            const joyMag = Math.hypot(touch.joyX, touch.joyY);
+            if (joyMag > 0.18) {
+              const desiredAng = Math.atan2(touch.joyY, touch.joyX);
+              const diff = angleDiff(v.angle, desiredAng);
+              const dirSign = fwd >= -0.2 ? 1 : -1;
+              targetSteer = Math.max(-1, Math.min(1, diff * 2.2)) * dirSign;
+            }
+            player.steerSmooth += (targetSteer - player.steerSmooth) * Math.min(1, dt * 14);
+
+            const speedAbs = Math.abs(fwd);
+            v.angle += player.steerSmooth * (drift ? 3.5 : 2.8) * Math.min(1, speedAbs / 3.8) * (fwd >= -0.2 ? 1 : -1) * dt;
 
             const speedAbs = Math.abs(fwd);
             v.angle += player.steerSmooth * (drift ? 3.4 : 2.65) * Math.min(1, speedAbs / 4.5) * (fwd >= -0.2 ? 1 : -1) * dt;
