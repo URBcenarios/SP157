@@ -380,12 +380,12 @@
       ];
 
       const VEHICLE_SPECS = {
-        sport:  { label: 'Esportivo', len: 4.9, wid: 2.35, maxSpd: 33, accel: 26, hp: 100, npcSpd: 11.5, colors: ['#e63946', '#ff9f1c', '#2ec4b6'] },
-        sedan:  { label: 'Sedan',     len: 4.7, wid: 2.2,  maxSpd: 28, accel: 22, hp: 100, npcSpd: 9.5,  colors: ['#4f93e6', '#d95b7a', '#57b887', '#e67e4f', '#9ea8b8', '#f0f2f5', '#6b5ce7'] },
-        taxi:   { label: 'Táxi',      len: 4.7, wid: 2.2,  maxSpd: 29, accel: 23, hp: 105, npcSpd: 11.0, colors: ['#f5c52b'] },
-        pickup: { label: 'Pickup',    len: 5.3, wid: 2.35, maxSpd: 26, accel: 20, hp: 145, npcSpd: 9.0,  colors: ['#c0392b', '#2c3e50', '#27ae60', '#7f8c8d'] },
-        bus:    { label: 'Ônibus',    len: 9.6, wid: 2.65, maxSpd: 20, accel: 14, hp: 220, npcSpd: 7.2,  colors: ['#2980b9', '#16a085', '#c0392b'] },
-        police: { label: 'Viatura',   len: 4.9, wid: 2.3,  maxSpd: 32, accel: 25, hp: 135, npcSpd: 12.0, colors: ['#1f2630'] }
+        sport:  { label: 'Esportivo', len: 4.9, wid: 2.35, maxSpd: 33, accel: 26, hp: 200, npcSpd: 11.5, colors: ['#e63946', '#ff9f1c', '#2ec4b6'] },
+        sedan:  { label: 'Sedan',     len: 4.7, wid: 2.2,  maxSpd: 28, accel: 22, hp: 200, npcSpd: 9.5,  colors: ['#4f93e6', '#d95b7a', '#57b887', '#e67e4f', '#9ea8b8', '#f0f2f5', '#6b5ce7'] },
+        taxi:   { label: 'Táxi',      len: 4.7, wid: 2.2,  maxSpd: 29, accel: 23, hp: 210, npcSpd: 11.0, colors: ['#f5c52b'] },
+        pickup: { label: 'Pickup',    len: 5.3, wid: 2.35, maxSpd: 26, accel: 20, hp: 290, npcSpd: 9.0,  colors: ['#c0392b', '#2c3e50', '#27ae60', '#7f8c8d'] },
+        bus:    { label: 'Ônibus',    len: 9.6, wid: 2.65, maxSpd: 20, accel: 14, hp: 440, npcSpd: 7.2,  colors: ['#2980b9', '#16a085', '#c0392b'] },
+        police: { label: 'Viatura',   len: 4.9, wid: 2.3,  maxSpd: 32, accel: 25, hp: 270, npcSpd: 12.0, colors: ['#1f2630'] }
       };
 
       const PED_SHIRTS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22', '#ecf0f1', '#1abc9c'];
@@ -426,9 +426,105 @@
       /* ===================================================================
          BLOCO 2: Motor de Som Procedural (Web Audio API)
          =================================================================== */
+
       const SFX = (() => {
         let actx = null, enabled = true, noiseBuf = null;
         let engOsc = null, engGain = null, sirenOsc = null, sirenGain = null;
+        let beatInterval = null, step = 0;
+
+        // Padrões Boom Bap 88 BPM (16 passos por compasso, ciclo de 4 compassos)
+        const KICK_PAT  = [1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0];
+        const SNARE_PAT = [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0];
+        const HAT_PAT   = [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,2]; // 2 = chimbal aberto
+        // Baixo grave em Ré menor (D1, F1, G1, A1, Bb1, C2)
+        const BASS_SEQ  = [
+          36.71,0,0,0, 0,0,43.65,0, 36.71,0,49.00,0, 0,0,43.65,0,
+          46.25,0,0,0, 0,0,43.65,0, 49.00,0,55.00,0, 0,0,51.91,0
+        ];
+        // Acordes sombrios (Dm7 -> BbMaj7 -> Gm7 -> A7)
+        const CHORDS = [
+          [146.83, 174.61, 220.00, 261.63], // Dm7
+          [116.54, 146.83, 174.61, 220.00], // BbMaj7
+          [196.00, 233.08, 293.66, 349.23], // Gm7
+          [110.00, 138.59, 164.81, 196.00]  // A7
+        ];
+
+        function trigKick(t) {
+          const osc = actx.createOscillator(), g = actx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(135, t);
+          osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+          g.gain.setValueAtTime(0.24, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+          osc.connect(g); g.connect(actx.destination);
+          osc.start(t); osc.stop(t + 0.23);
+        }
+
+        function trigSnare(t) {
+          const src = actx.createBufferSource(); src.buffer = noiseBuf;
+          const flt = actx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 1500; flt.Q.value = 0.8;
+          const ng = actx.createGain();
+          ng.gain.setValueAtTime(0.14, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+          src.connect(flt); flt.connect(ng); ng.connect(actx.destination);
+          src.start(t); src.stop(t + 0.15);
+
+          const osc = actx.createOscillator(), og = actx.createGain();
+          osc.type = 'triangle'; osc.frequency.setValueAtTime(190, t); osc.frequency.exponentialRampToValueAtTime(110, t + 0.06);
+          og.gain.setValueAtTime(0.11, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          osc.connect(og); og.connect(actx.destination);
+          osc.start(t); osc.stop(t + 0.09);
+        }
+
+        function trigHat(t, open) {
+          const src = actx.createBufferSource(); src.buffer = noiseBuf;
+          const flt = actx.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 7800;
+          const g = actx.createGain(), dur = open ? 0.13 : 0.035;
+          g.gain.setValueAtTime(open ? 0.05 : 0.038, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          src.connect(flt); flt.connect(g); g.connect(actx.destination);
+          src.start(t); src.stop(t + dur + 0.01);
+        }
+
+        function trigBass(t, freq) {
+          const osc = actx.createOscillator(), flt = actx.createBiquadFilter(), g = actx.createGain();
+          osc.type = 'sawtooth'; osc.frequency.setValueAtTime(freq, t);
+          flt.type = 'lowpass'; flt.frequency.setValueAtTime(240, t);
+          g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+          osc.connect(flt); flt.connect(g); g.connect(actx.destination);
+          osc.start(t); osc.stop(t + 0.36);
+        }
+
+        function trigChord(t, freqs, dur) {
+          const flt = actx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 900;
+          const g = actx.createGain();
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.032, t + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          flt.connect(g); g.connect(actx.destination);
+          for (const f of freqs) {
+            const osc = actx.createOscillator();
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(f, t);
+            osc.connect(flt); osc.start(t); osc.stop(t + dur + 0.02);
+          }
+        }
+
+        function tickBeat() {
+          if (!actx || !enabled || actx.state !== 'running' || document.hidden) return;
+          const s16 = step % 16;
+          const s32 = step % 32;
+          const bar = Math.floor((step % 64) / 16);
+          const swing = (s16 % 2 === 1) ? 0.022 : 0; // swing clássico de boom bap
+          const t = actx.currentTime + 0.02 + swing;
+
+          if (KICK_PAT[s16]) trigKick(t);
+          if (SNARE_PAT[s16]) trigSnare(t);
+          if (HAT_PAT[s16]) trigHat(t, HAT_PAT[s16] === 2);
+          if (BASS_SEQ[s32]) trigBass(t, BASS_SEQ[s32]);
+          if (s16 === 0) trigChord(t, CHORDS[bar], 0.95);
+          if (s16 === 10) trigChord(t, CHORDS[bar], 0.35);
+
+          step = (step + 1) % 64;
+        }
 
         function ensureInit() {
           if (!enabled) return;
@@ -448,6 +544,9 @@
             sirenOsc = actx.createOscillator(); sirenOsc.type = 'triangle'; sirenOsc.frequency.value = 660;
             sirenGain = actx.createGain(); sirenGain.gain.value = 0;
             sirenOsc.connect(sirenGain); sirenGain.connect(actx.destination); sirenOsc.start();
+
+            // Inicia a batida (88 BPM -> semicolcheia a cada 170ms)
+            beatInterval = setInterval(tickBeat, 170);
           }
           if (actx.state === 'suspended') actx.resume();
         }
@@ -466,12 +565,12 @@
           const now = actx.currentTime;
           if (inCar) {
             engOsc.frequency.setTargetAtTime(42 + Math.min(110, carSpeed * 3.2), now, 0.06);
-            engGain.gain.setTargetAtTime(0.055 + Math.min(0.04, carSpeed * 0.0012), now, 0.08);
+            engGain.gain.setTargetAtTime(0.045 + Math.min(0.035, carSpeed * 0.001), now, 0.08);
           } else engGain.gain.setTargetAtTime(0, now, 0.08);
 
           if (sirenActive) {
             sirenOsc.frequency.setTargetAtTime(640 + Math.sin(time * 5.2) * 210, now, 0.04);
-            sirenGain.gain.setTargetAtTime(0.032, now, 0.1);
+            sirenGain.gain.setTargetAtTime(0.028, now, 0.1);
           } else sirenGain.gain.setTargetAtTime(0, now, 0.1);
         }
 
